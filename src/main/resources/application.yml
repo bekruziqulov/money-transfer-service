@@ -11,6 +11,11 @@ spring:
       # Flyway owns the schema, Hibernate only checks it
       ddl-auto: validate
 
+jwt:
+  # At least 32 bytes, the application does not start without it
+  secret: ${JWT_SECRET:}
+  ttl: 1h
+
 vendor:
   base-url: ${VENDOR_BASE_URL:http://localhost:8081}
   connect-timeout: 2s

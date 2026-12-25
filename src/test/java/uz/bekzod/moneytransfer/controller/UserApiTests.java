@@ -1,6 +1,7 @@
 package uz.bekzod.moneytransfer.controller;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 import uz.bekzod.moneytransfer.IntegrationTest;
 
@@ -39,7 +41,8 @@ class UserApiTests {
                 .andExpect(header().exists("Location"))
                 .andReturn().getResponse().getHeader("Location");
 
-        mockMvc.perform(get(location))
+        String id = location.substring(location.lastIndexOf('/') + 1);
+        mockMvc.perform(get(location).with(user(id)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("new_user"));
     }
@@ -88,7 +91,7 @@ class UserApiTests {
 
     @Test
     void get_whenUserDoesNotExist_thenReturnsNotFound() throws Exception {
-        mockMvc.perform(get(USERS + "/999999"))
+        mockMvc.perform(get(USERS + "/999999").with(user("1")))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
@@ -96,17 +99,32 @@ class UserApiTests {
     }
 
     @Test
+    void get_whenUserIsNotSelf_thenReturnsForbidden() throws Exception {
+        String location = createUser("other_user", "password123").andReturn().getResponse().getHeader("Location");
+
+        mockMvc.perform(get(location).with(user("0")))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.balance").doesNotExist());
+    }
+
+    @Test
     void get_whenIdIsNotNumber_thenReturnsBadRequest() throws Exception {
-        mockMvc.perform(get(USERS + "/abc"))
+        mockMvc.perform(get(USERS + "/abc").with(user("1")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
     }
 
     @Test
     void delete_whenMethodIsNotSupported_thenReturnsMethodNotAllowed() throws Exception {
-        mockMvc.perform(delete(USERS + "/1"))
+        mockMvc.perform(delete(USERS + "/1").with(user("1")))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    private static RequestPostProcessor user(String id) {
+        return jwt().jwt(token -> token.subject(id));
     }
 
     private ResultActions createUser(String username, String password) throws Exception {
