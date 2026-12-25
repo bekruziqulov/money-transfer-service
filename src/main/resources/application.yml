@@ -13,3 +13,6 @@ spring:
 
 vendor:
   base-url: ${VENDOR_BASE_URL:http://localhost:8081}
+  connect-timeout: 2s
+  # The vendor may answer in up to 10 seconds
+  read-timeout: 12s
