@@ -11,10 +11,13 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.Errors;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
@@ -25,9 +28,34 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        List<Map<String, String>> errors = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> Map.of("field", error.getField(), "message", error.getDefaultMessage()))
+        return validationFailed(ex, fieldErrors(ex.getBindingResult()), headers, status, request);
+    }
+
+    // Used instead of the method above when a header or parameter is validated too
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        List<Map<String, String>> errors = ex.getParameterValidationResults().stream()
+                .flatMap(result -> result instanceof ParameterErrors body
+                        ? fieldErrors(body).stream()
+                        : result.getResolvableErrors().stream().map(error -> error(
+                                result.getMethodParameter().getParameterName(), error.getDefaultMessage())))
                 .toList();
+        return validationFailed(ex, errors, headers, status, request);
+    }
+
+    private static List<Map<String, String>> fieldErrors(Errors errors) {
+        return errors.getFieldErrors().stream()
+                .map(error -> error(error.getField(), error.getDefaultMessage()))
+                .toList();
+    }
+
+    private static Map<String, String> error(String field, String message) {
+        return Map.of("field", field, "message", message);
+    }
+
+    private ResponseEntity<Object> validationFailed(Exception ex, List<Map<String, String>> errors,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Request validation failed");
         problem.setProperty(ApiException.CODE_PROPERTY, "VALIDATION_FAILED");
         problem.setProperty("errors", errors);

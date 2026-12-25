@@ -1,0 +1,73 @@
+package uz.bekzod.moneytransfer.service;
+
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import uz.bekzod.moneytransfer.client.VendorClient;
+import uz.bekzod.moneytransfer.client.VendorDecision;
+import uz.bekzod.moneytransfer.dto.CreateTransferRequest;
+import uz.bekzod.moneytransfer.dto.TransferResponse;
+import uz.bekzod.moneytransfer.entity.Transfer;
+import uz.bekzod.moneytransfer.entity.TransferStatus;
+import uz.bekzod.moneytransfer.exception.IdempotencyKeyReusedException;
+import uz.bekzod.moneytransfer.exception.SelfTransferException;
+import uz.bekzod.moneytransfer.exception.TransferNotFoundException;
+import uz.bekzod.moneytransfer.repository.TransferRepository;
+
+@Service
+public class TransferService {
+
+    private final TransferLedger ledger;
+    private final VendorClient vendorClient;
+    private final TransferRepository transferRepository;
+
+    public TransferService(TransferLedger ledger, VendorClient vendorClient, TransferRepository transferRepository) {
+        this.ledger = ledger;
+        this.vendorClient = vendorClient;
+        this.transferRepository = transferRepository;
+    }
+
+    // Not transactional: no connection or lock is held while the vendor answers
+    public TransferResult create(long senderId, String idempotencyKey, CreateTransferRequest request) {
+        if (request.receiverId() == senderId) {
+            throw new SelfTransferException();
+        }
+        Transfer transfer;
+        try {
+            transfer = ledger.reserve(senderId, idempotencyKey, request);
+        } catch (DataIntegrityViolationException e) {
+            Transfer existing = transferRepository.findBySenderIdAndIdempotencyKey(senderId, idempotencyKey)
+                    .orElseThrow(() -> e);
+            return repeated(existing, request);
+        }
+        VendorDecision decision = vendorClient.confirm(
+                transfer.getReference(), senderId, transfer.getReceiverId(), transfer.getAmount());
+        Transfer settled = ledger.settle(transfer.getReference(), decision);
+        return new TransferResult(TransferResponse.from(settled), false);
+    }
+
+    public TransferResponse get(UUID reference, long userId) {
+        Transfer transfer = transferRepository.findById(reference)
+                .orElseThrow(() -> new TransferNotFoundException(reference));
+        if (!isVisibleTo(transfer, userId)) {
+            throw new AccessDeniedException("User %d cannot read transfer %s".formatted(userId, reference));
+        }
+        return TransferResponse.from(transfer);
+    }
+
+    private static TransferResult repeated(Transfer existing, CreateTransferRequest request) {
+        boolean sameRequest = existing.getReceiverId().equals(request.receiverId())
+                && existing.getAmount().compareTo(request.amount()) == 0;
+        if (!sameRequest) {
+            throw new IdempotencyKeyReusedException();
+        }
+        return new TransferResult(TransferResponse.from(existing), true);
+    }
+
+    // The receiver sees a transfer only after the money has arrived
+    private static boolean isVisibleTo(Transfer transfer, long userId) {
+        return transfer.getSenderId() == userId
+                || transfer.getReceiverId() == userId && transfer.getStatus() == TransferStatus.COMPLETED;
+    }
+}
