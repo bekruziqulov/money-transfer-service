@@ -3,6 +3,8 @@ package uz.bekzod.moneytransfer.repository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,6 +14,15 @@ import uz.bekzod.moneytransfer.entity.TransferStatus;
 public interface TransferRepository extends JpaRepository<Transfer, UUID> {
 
     Optional<Transfer> findBySenderIdAndIdempotencyKey(long senderId, String idempotencyKey);
+
+    /** Senders see every status, receivers only money that has arrived. */
+    @Query("""
+            SELECT t FROM Transfer t
+            WHERE (t.senderId = :userId OR (t.receiverId = :userId AND t.status = COMPLETED))
+              AND t.createdAt >= :from AND t.createdAt < :to
+            ORDER BY t.createdAt DESC, t.reference
+            """)
+    Page<Transfer> findHistory(long userId, Instant from, Instant to, Pageable pageable);
 
     /** Locks one due transfer. Rows locked by another instance are skipped. */
     @Query(value = """

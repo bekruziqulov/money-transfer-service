@@ -1,16 +1,24 @@
 package uz.bekzod.moneytransfer.service;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import uz.bekzod.moneytransfer.client.VendorClient;
 import uz.bekzod.moneytransfer.client.VendorDecision;
 import uz.bekzod.moneytransfer.dto.CreateTransferRequest;
+import uz.bekzod.moneytransfer.dto.HistoryItem;
+import uz.bekzod.moneytransfer.dto.PageResponse;
 import uz.bekzod.moneytransfer.dto.TransferResponse;
 import uz.bekzod.moneytransfer.entity.Transfer;
 import uz.bekzod.moneytransfer.entity.TransferStatus;
 import uz.bekzod.moneytransfer.exception.IdempotencyKeyReusedException;
+import uz.bekzod.moneytransfer.exception.InvalidDateRangeException;
 import uz.bekzod.moneytransfer.exception.SelfTransferException;
 import uz.bekzod.moneytransfer.exception.TransferNotFoundException;
 import uz.bekzod.moneytransfer.repository.TransferRepository;
@@ -21,11 +29,14 @@ public class TransferService {
     private final TransferLedger ledger;
     private final VendorClient vendorClient;
     private final TransferRepository transferRepository;
+    private final ZoneId historyZone;
 
-    public TransferService(TransferLedger ledger, VendorClient vendorClient, TransferRepository transferRepository) {
+    public TransferService(TransferLedger ledger, VendorClient vendorClient, TransferRepository transferRepository,
+                           @Value("${history.time-zone}") ZoneId historyZone) {
         this.ledger = ledger;
         this.vendorClient = vendorClient;
         this.transferRepository = transferRepository;
+        this.historyZone = historyZone;
     }
 
     // Not transactional: no connection or lock is held while the vendor answers
@@ -58,6 +69,17 @@ public class TransferService {
             throw new AccessDeniedException("User %d cannot read transfer %s".formatted(userId, reference));
         }
         return TransferResponse.from(transfer);
+    }
+
+    /** Returns the user's transfers, newest first. Both dates are included. */
+    public PageResponse<HistoryItem> history(long userId, LocalDate from, LocalDate to, int page, int size) {
+        if (from.isAfter(to)) {
+            throw new InvalidDateRangeException();
+        }
+        Instant start = from.atStartOfDay(historyZone).toInstant();
+        Instant end = to.plusDays(1).atStartOfDay(historyZone).toInstant();
+        return PageResponse.from(transferRepository.findHistory(userId, start, end, PageRequest.of(page, size))
+                .map(transfer -> HistoryItem.from(transfer, userId)));
     }
 
     private static TransferResult repeated(Transfer existing, CreateTransferRequest request) {
