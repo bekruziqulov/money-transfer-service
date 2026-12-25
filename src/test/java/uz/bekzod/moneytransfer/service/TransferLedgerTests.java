@@ -9,11 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -106,6 +108,12 @@ class TransferLedgerTests {
 
         verify(transferRepository, never()).finishPending(any(), any());
         verify(userRepository, never()).credit(anyLong(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 30s", "1, 1m", "2, 2m", "6, 32m", "7, 1h", "1000, 1h"})
+    void retryDelay_whenAttemptsGrow_thenDoublesUpToOneHour(int attempts, String expected) {
+        assertThat(TransferLedger.retryDelay(attempts)).isEqualTo(Duration.parse("PT" + expected));
     }
 
     @Test

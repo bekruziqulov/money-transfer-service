@@ -82,6 +82,11 @@ public class Transfer implements Persistable<UUID> {
         return isNew;
     }
 
+    public void registerAttempt(Instant nextAttemptAt) {
+        this.attempts++;
+        this.nextAttemptAt = nextAttemptAt;
+    }
+
     public UUID getReference() {
         return reference;
     }
@@ -104,5 +109,9 @@ public class Transfer implements Persistable<UUID> {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public int getAttempts() {
+        return attempts;
     }
 }

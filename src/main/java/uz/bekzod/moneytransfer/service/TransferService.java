@@ -41,10 +41,14 @@ public class TransferService {
                     .orElseThrow(() -> e);
             return repeated(existing, request);
         }
-        VendorDecision decision = vendorClient.confirm(
-                transfer.getReference(), senderId, transfer.getReceiverId(), transfer.getAmount());
-        Transfer settled = ledger.settle(transfer.getReference(), decision);
-        return new TransferResult(TransferResponse.from(settled), false);
+        return new TransferResult(TransferResponse.from(confirm(transfer)), false);
+    }
+
+    /** Asks the vendor and applies the answer. The transfer stays PENDING if the answer is unclear. */
+    Transfer confirm(Transfer transfer) {
+        VendorDecision decision = vendorClient.confirm(transfer.getReference(),
+                transfer.getSenderId(), transfer.getReceiverId(), transfer.getAmount());
+        return ledger.settle(transfer.getReference(), decision);
     }
 
     public TransferResponse get(UUID reference, long userId) {

@@ -1,5 +1,9 @@
 jwt:
   secret: test-secret-that-is-at-least-32-bytes-long
 
+# Tests run the job by hand
+transfer-retry:
+  enabled: false
+
 vendor:
   read-timeout: 1s
