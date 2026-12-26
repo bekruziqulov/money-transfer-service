@@ -1,5 +1,7 @@
 package uz.bekzod.moneytransfer.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -31,7 +33,11 @@ public class TransferController {
         this.transferService = transferService;
     }
 
-    /** 201: the vendor decided, 202: still PENDING, 200: repeated idempotency key. */
+    @Operation(summary = "Send money to another user",
+            description = "Use a new Idempotency-Key for each transfer and the same key to repeat a request.")
+    @ApiResponse(responseCode = "201", description = "Finished: COMPLETED or REJECTED", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "202", description = "No vendor answer yet: PENDING", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "Repeated key: the first transfer", useReturnTypeSchema = true)
     @PostMapping
     public ResponseEntity<TransferResponse> create(
             @CurrentUserId Long senderId,
@@ -46,6 +52,8 @@ public class TransferController {
                 .body(transfer);
     }
 
+    @Operation(summary = "Get a transfer you take part in",
+            description = "The receiver sees the transfer only when it is COMPLETED.")
     @GetMapping("/{reference}")
     public TransferResponse get(@PathVariable UUID reference, @CurrentUserId Long userId) {
         return transferService.get(reference, userId);

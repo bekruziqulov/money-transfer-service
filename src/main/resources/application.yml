@@ -16,6 +16,9 @@ jwt:
   secret: ${JWT_SECRET:}
   ttl: 1h
 
+springdoc:
+  default-produces-media-type: application/json
+
 history:
   # Days in the history filter start at midnight in this zone
   time-zone: Asia/Tashkent
