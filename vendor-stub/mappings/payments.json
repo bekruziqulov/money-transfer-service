@@ -1,0 +1,152 @@
+{
+  "mappings": [
+    {
+      "name": "Any other amount: approved",
+      "priority": 10,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/payments"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"reference\": \"{{jsonPath request.body '$.reference'}}\", \"status\": \"APPROVED\"}"
+      }
+    },
+    {
+      "name": "402: declined",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/payments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.amount == 402)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"reference\": \"{{jsonPath request.body '$.reference'}}\", \"status\": \"DECLINED\"}"
+      }
+    },
+    {
+      "name": "400: invalid request",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/payments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.amount == 400)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"error\": \"Invalid request\"}"
+      }
+    },
+    {
+      "name": "503, first call: unavailable",
+      "priority": 1,
+      "scenarioName": "503",
+      "requiredScenarioState": "Started",
+      "newScenarioState": "Failed once",
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/payments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.amount == 503)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"error\": \"Temporarily unavailable\"}"
+      }
+    },
+    {
+      "name": "503, second call: approved",
+      "priority": 1,
+      "scenarioName": "503",
+      "requiredScenarioState": "Failed once",
+      "newScenarioState": "Started",
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/payments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.amount == 503)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"reference\": \"{{jsonPath request.body '$.reference'}}\", \"status\": \"APPROVED\"}"
+      }
+    },
+    {
+      "name": "504, first call: approved, but too late",
+      "priority": 1,
+      "scenarioName": "504",
+      "requiredScenarioState": "Started",
+      "newScenarioState": "Timed out once",
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/payments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.amount == 504)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"reference\": \"{{jsonPath request.body '$.reference'}}\", \"status\": \"APPROVED\"}",
+        "fixedDelayMilliseconds": 15000
+      }
+    },
+    {
+      "name": "504, second call: approved",
+      "priority": 1,
+      "scenarioName": "504",
+      "requiredScenarioState": "Timed out once",
+      "newScenarioState": "Started",
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/payments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.amount == 504)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"reference\": \"{{jsonPath request.body '$.reference'}}\", \"status\": \"APPROVED\"}"
+      }
+    }
+  ]
+}

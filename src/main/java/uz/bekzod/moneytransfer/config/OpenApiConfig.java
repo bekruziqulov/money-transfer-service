@@ -50,7 +50,6 @@ public class OpenApiConfig {
                 .addProperty("status", new IntegerSchema())
                 .addProperty("title", new StringSchema())
                 .addProperty("detail", new StringSchema())
-                .addProperty("instance", new StringSchema())
                 .addProperty("code", new StringSchema().example("INSUFFICIENT_FUNDS"))
                 .addProperty("errors", new ArraySchema().description("Only for VALIDATION_FAILED")
                         .items(new ObjectSchema()
