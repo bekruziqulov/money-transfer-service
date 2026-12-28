@@ -2,6 +2,8 @@ package uz.bekzod.moneytransfer.service;
 
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -25,6 +27,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
     private final JwtProperties jwtProperties;
+    // Checked when the username is unknown, so the answer takes as long as for a wrong password
+    private final String unknownUserHash;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
                        JwtEncoder jwtEncoder, JwtProperties jwtProperties) {
@@ -32,13 +36,16 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.jwtProperties = jwtProperties;
+        this.unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     public LoginResponse login(LoginRequest request) {
-        User user = userRepository.findByUsername(request.username().toLowerCase(Locale.ROOT))
-                .filter(found -> passwordEncoder.matches(request.password(), found.getPasswordHash()))
-                .orElseThrow(InvalidCredentialsException::new);
-        return new LoginResponse(issueToken(user.getId()), TOKEN_TYPE, jwtProperties.ttl().toSeconds());
+        Optional<User> user = userRepository.findByUsername(request.username().toLowerCase(Locale.ROOT));
+        String hash = user.map(User::getPasswordHash).orElse(unknownUserHash);
+        if (!passwordEncoder.matches(request.password(), hash) || user.isEmpty()) {
+            throw new InvalidCredentialsException();
+        }
+        return new LoginResponse(issueToken(user.get().getId()), TOKEN_TYPE, jwtProperties.ttl().toSeconds());
     }
 
     private String issueToken(long userId) {
