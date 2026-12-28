@@ -1,3 +1,8 @@
+# A local .env may add the test data, the tests create their own
+spring:
+  flyway:
+    locations: classpath:db/migration
+
 jwt:
   secret: test-secret-that-is-at-least-32-bytes-long
 
