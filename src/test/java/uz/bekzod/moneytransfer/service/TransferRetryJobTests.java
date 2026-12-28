@@ -7,6 +7,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -25,9 +26,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import uz.bekzod.moneytransfer.IntegrationTest;
 import uz.bekzod.moneytransfer.client.VendorDecision;
+import uz.bekzod.moneytransfer.dto.CreateTransferRequest;
 
 @IntegrationTest
 class TransferRetryJobTests {
@@ -39,6 +42,9 @@ class TransferRetryJobTests {
 
     @Autowired
     private TransferLedger ledger;
+
+    @Autowired
+    private TransferService transferService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -134,6 +140,54 @@ class TransferRetryJobTests {
                 .limit(4).toArray(CompletableFuture[]::new)).join();
 
         assertThat(balance(receiver)).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void retryPending_whenConnectionWasLostDuringCredit_thenFinishesTransfer() {
+        jdbcTemplate.update("UPDATE users SET balance = 100 WHERE id = ?", sender);
+        vendorDecides("APPROVED");
+
+        breakConnectionOnCredit();
+        try {
+            assertThatThrownBy(() -> transferService.create(
+                    sender, "key", new CreateTransferRequest(receiver, new BigDecimal("100"))))
+                    .isInstanceOf(DataAccessException.class);
+        } finally {
+            restoreCredit();
+        }
+
+        UUID reference = jdbcTemplate.queryForObject("SELECT reference FROM transfers", UUID.class);
+        assertThat(status(reference)).isEqualTo("PENDING");
+        assertThat(balance(sender)).isEqualByComparingTo("0");
+        assertThat(balance(receiver)).isEqualByComparingTo("0");
+
+        jdbcTemplate.update("UPDATE transfers SET next_attempt_at = now() - interval '1 second'");
+        job.retryPending();
+
+        assertThat(status(reference)).isEqualTo("COMPLETED");
+        assertThat(balance(sender)).isEqualByComparingTo("0");
+        assertThat(balance(receiver)).isEqualByComparingTo("100");
+        vendor.verify(2, postRequestedFor(anyUrl())
+                .withRequestBody(matchingJsonPath("$.reference", equalTo(reference.toString()))));
+    }
+
+    // PostgreSQL closes the connection that adds money to a balance
+    private void breakConnectionOnCredit() {
+        jdbcTemplate.execute("""
+                CREATE FUNCTION break_connection() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    PERFORM pg_terminate_backend(pg_backend_pid());
+                    RETURN NEW;
+                END $$
+                """);
+        jdbcTemplate.execute("""
+                CREATE TRIGGER break_connection_on_credit BEFORE UPDATE ON users
+                FOR EACH ROW WHEN (NEW.balance > OLD.balance) EXECUTE FUNCTION break_connection()
+                """);
+    }
+
+    private void restoreCredit() {
+        jdbcTemplate.execute("DROP FUNCTION break_connection CASCADE");
     }
 
     private void vendorDecides(String status) {
