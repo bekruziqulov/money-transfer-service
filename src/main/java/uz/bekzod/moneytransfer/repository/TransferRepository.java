@@ -15,12 +15,16 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
 
     Optional<Transfer> findBySenderIdAndIdempotencyKey(long senderId, String idempotencyKey);
 
-    /** Senders see every status, receivers only money that has arrived. */
+    /**
+     * Senders see every status by creation time, receivers only money that has arrived,
+     * by the time of arrival.
+     */
     @Query("""
             SELECT t FROM Transfer t
-            WHERE (t.senderId = :userId OR (t.receiverId = :userId AND t.status = COMPLETED))
-              AND t.createdAt >= :from AND t.createdAt < :to
-            ORDER BY t.createdAt DESC, t.reference
+            WHERE (t.senderId = :userId AND t.createdAt >= :from AND t.createdAt < :to)
+               OR (t.receiverId = :userId AND t.status = COMPLETED
+                   AND t.finishedAt >= :from AND t.finishedAt < :to)
+            ORDER BY CASE WHEN t.senderId = :userId THEN t.createdAt ELSE t.finishedAt END DESC, t.reference
             """)
     Page<Transfer> findHistory(long userId, Instant from, Instant to, Pageable pageable);
 

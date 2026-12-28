@@ -94,7 +94,10 @@ public class TransferService {
         return TransferResponse.from(transfer);
     }
 
-    /** Returns the user's transfers, newest first. Both dates are included. */
+    /**
+     * Returns the user's transfers, newest first. Both dates are included. Outgoing transfers are
+     * dated by creation, incoming ones by when the money arrived.
+     */
     public PageResponse<HistoryItem> history(long userId, LocalDate from, LocalDate to, int page, int size) {
         if (from.isAfter(to)) {
             throw new InvalidDateRangeException();

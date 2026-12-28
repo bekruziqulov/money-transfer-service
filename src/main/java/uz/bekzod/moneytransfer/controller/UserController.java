@@ -59,7 +59,8 @@ public class UserController {
     }
 
     @Operation(summary = "Получить историю своих переводов, сначала новые",
-            description = "Обе даты входят в интервал. Входящие переводы видны только в статусе COMPLETED.")
+            description = "Обе даты входят в интервал. Исходящий перевод относится к дню создания, входящий "
+                    + "к дню, когда пришли деньги. Входящие переводы видны только в статусе COMPLETED.")
     @GetMapping("/{id}/history")
     public PageResponse<HistoryItem> history(
             @PathVariable long id,

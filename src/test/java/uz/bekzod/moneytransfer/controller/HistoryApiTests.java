@@ -91,6 +91,24 @@ class HistoryApiTests {
     }
 
     @Test
+    void history_whenMoneyArrivesNextDay_thenReceiverSeesItOnThatDay() throws Exception {
+        insertTransfer(ali, vali, 1, "COMPLETED", "2026-12-01T12:00:00Z", "2026-12-02T12:00:00Z");
+
+        history(ali, "from=2026-12-01&to=2026-12-01").andExpect(jsonPath("$.totalItems").value(1));
+        history(ali, "from=2026-12-02&to=2026-12-02").andExpect(jsonPath("$.totalItems").value(0));
+        history(vali, "from=2026-12-01&to=2026-12-01").andExpect(jsonPath("$.totalItems").value(0));
+        history(vali, "from=2026-12-02&to=2026-12-02").andExpect(jsonPath("$.totalItems").value(1));
+    }
+
+    @Test
+    void history_whenIncomingMoneyWasDelayed_thenSortsItByArrival() throws Exception {
+        insertTransfer(ali, vali, 1, "COMPLETED", "2026-12-01T12:00:00Z", "2026-12-03T12:00:00Z");
+        insertTransfer(vali, ali, 2, "COMPLETED", "2026-12-02T12:00:00Z", "2026-12-04T12:00:00Z");
+
+        history(vali, DECEMBER).andExpect(jsonPath("$.items[*].amount", contains(1.0, 2.0)));
+    }
+
+    @Test
     void history_whenThereAreSeveralPages_thenSplitsNewestFirst() throws Exception {
         for (int day = 1; day <= 5; day++) {
             insertTransfer(ali, vali, day, "COMPLETED", "2026-12-0" + day + "T12:00:00Z");
@@ -143,11 +161,16 @@ class HistoryApiTests {
     }
 
     private void insertTransfer(long sender, long receiver, int amount, String status, String createdAt) {
+        insertTransfer(sender, receiver, amount, status, createdAt, createdAt);
+    }
+
+    private void insertTransfer(
+            long sender, long receiver, int amount, String status, String createdAt, String finishedAt) {
         jdbcTemplate.update("""
                 INSERT INTO transfers (reference, sender_id, receiver_id, amount, status,
                                        created_at, idempotency_key, next_attempt_at, finished_at)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::timestamptz, gen_random_uuid(), now(),
-                        CASE WHEN ? = 'PENDING' THEN NULL ELSE now() END)
-                """, sender, receiver, amount, status, createdAt, status);
+                        CASE WHEN ? = 'PENDING' THEN NULL ELSE ?::timestamptz END)
+                """, sender, receiver, amount, status, createdAt, status, finishedAt);
     }
 }
