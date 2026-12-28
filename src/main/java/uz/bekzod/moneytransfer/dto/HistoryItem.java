@@ -9,7 +9,7 @@ import uz.bekzod.moneytransfer.entity.TransferStatus;
 /** A transfer as one of its two participants sees it. */
 public record HistoryItem(
         UUID reference, Direction direction, Long counterpartyId, BigDecimal amount,
-        TransferStatus status, Instant createdAt) {
+        TransferStatus status, Instant createdAt, Instant finishedAt) {
 
     public enum Direction { OUTGOING, INCOMING }
 
@@ -19,6 +19,6 @@ public record HistoryItem(
                 transfer.getReference(),
                 outgoing ? Direction.OUTGOING : Direction.INCOMING,
                 outgoing ? transfer.getReceiverId() : transfer.getSenderId(),
-                transfer.getAmount(), transfer.getStatus(), transfer.getCreatedAt());
+                transfer.getAmount(), transfer.getStatus(), transfer.getCreatedAt(), transfer.getFinishedAt());
     }
 }

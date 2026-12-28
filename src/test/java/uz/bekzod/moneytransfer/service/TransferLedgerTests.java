@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,6 +21,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.stubbing.OngoingStubbing;
 import uz.bekzod.moneytransfer.client.VendorDecision;
 import uz.bekzod.moneytransfer.dto.CreateTransferRequest;
 import uz.bekzod.moneytransfer.entity.Transfer;
@@ -81,7 +83,7 @@ class TransferLedgerTests {
 
     @Test
     void settle_whenApproved_thenCreditsReceiver() {
-        when(transferRepository.finishPending(transfer.getReference(), TransferStatus.COMPLETED)).thenReturn(1);
+        whenFinished(TransferStatus.COMPLETED).thenReturn(1);
         when(transferRepository.findById(transfer.getReference())).thenReturn(Optional.of(transfer));
 
         ledger.settle(transfer.getReference(), VendorDecision.APPROVED);
@@ -92,7 +94,7 @@ class TransferLedgerTests {
     @ParameterizedTest
     @EnumSource(names = {"DECLINED", "INVALID_REQUEST"})
     void settle_whenNotApproved_thenReturnsMoneyToSender(VendorDecision decision) {
-        when(transferRepository.finishPending(transfer.getReference(), TransferStatus.REJECTED)).thenReturn(1);
+        whenFinished(TransferStatus.REJECTED).thenReturn(1);
         when(transferRepository.findById(transfer.getReference())).thenReturn(Optional.of(transfer));
 
         ledger.settle(transfer.getReference(), decision);
@@ -106,7 +108,7 @@ class TransferLedgerTests {
 
         ledger.settle(transfer.getReference(), VendorDecision.UNKNOWN);
 
-        verify(transferRepository, never()).finishPending(any(), any());
+        verify(transferRepository, never()).finishPending(any(), any(), any());
         verify(userRepository, never()).credit(anyLong(), any());
     }
 
@@ -118,11 +120,15 @@ class TransferLedgerTests {
 
     @Test
     void settle_whenTransferIsAlreadyFinished_thenMovesNothing() {
-        when(transferRepository.finishPending(transfer.getReference(), TransferStatus.COMPLETED)).thenReturn(0);
+        whenFinished(TransferStatus.COMPLETED).thenReturn(0);
         when(transferRepository.findById(transfer.getReference())).thenReturn(Optional.of(transfer));
 
         ledger.settle(transfer.getReference(), VendorDecision.APPROVED);
 
         verify(userRepository, never()).credit(anyLong(), any());
+    }
+
+    private OngoingStubbing<Integer> whenFinished(TransferStatus status) {
+        return when(transferRepository.finishPending(eq(transfer.getReference()), eq(status), any()));
     }
 }

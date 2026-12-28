@@ -46,6 +46,9 @@ public class Transfer implements Persistable<UUID> {
     @Column(nullable = false)
     private int attempts;
 
+    // Empty while PENDING
+    private Instant finishedAt;
+
     // The id is set by us, so Spring Data cannot tell a new row by a null id
     @Transient
     private boolean isNew;
@@ -113,5 +116,9 @@ public class Transfer implements Persistable<UUID> {
 
     public int getAttempts() {
         return attempts;
+    }
+
+    public Instant getFinishedAt() {
+        return finishedAt;
     }
 }

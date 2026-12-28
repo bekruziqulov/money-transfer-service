@@ -81,8 +81,9 @@ public class TransferLedger {
             case DECLINED, INVALID_REQUEST -> TransferStatus.REJECTED;
             case UNKNOWN -> TransferStatus.PENDING;
         };
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         boolean finished = status != TransferStatus.PENDING
-                && transferRepository.finishPending(reference, status) == 1;
+                && transferRepository.finishPending(reference, status, now) == 1;
         Transfer transfer = transferRepository.findById(reference)
                 .orElseThrow(() -> new TransferNotFoundException(reference));
         if (finished) {

@@ -81,6 +81,7 @@ class TransferApiTests {
                 .andExpect(jsonPath("$.senderId").value(ali))
                 .andExpect(jsonPath("$.receiverId").value(vali))
                 .andExpect(jsonPath("$.amount").value(100.50))
+                .andExpect(jsonPath("$.finishedAt").isNotEmpty())
                 .andReturn().getResponse().getHeader("Location");
 
         assertBalances("199.50", "100.50");
@@ -95,7 +96,8 @@ class TransferApiTests {
 
         transfer(ali, vali, "100", "key-1")
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("REJECTED"));
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.finishedAt").isNotEmpty());
 
         assertBalances("300.00", "0.00");
     }
@@ -117,7 +119,8 @@ class TransferApiTests {
 
         transfer(ali, vali, "100", "key-1")
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.status").value("PENDING"));
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.finishedAt").isEmpty());
 
         assertBalances("200.00", "0.00");
     }

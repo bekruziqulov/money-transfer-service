@@ -149,9 +149,12 @@ curl -X POST http://localhost:8080/api/transfers \
   "receiverId": 2,
   "amount": 150000.00,
   "status": "COMPLETED",
-  "createdAt": "2026-12-26T11:13:59.021014Z"
+  "createdAt": "2026-12-26T11:13:59.021014Z",
+  "finishedAt": "2026-12-26T11:13:59.184305Z"
 }
 ```
+
+`finishedAt` is the time when the vendor decision was applied, `null` while the transfer is `PENDING`.
 
 `Idempotency-Key` is required. The client creates a new key for each transfer and sends the same key when it
 repeats a request, for example after a lost connection. A repeat never takes the money twice.
@@ -194,7 +197,8 @@ One transfer is shown here:
       "counterpartyId": 3,
       "amount": 10000.00,
       "status": "COMPLETED",
-      "createdAt": "2026-12-15T18:45:00Z"
+      "createdAt": "2026-12-15T18:45:00Z",
+      "finishedAt": "2026-12-15T18:45:01Z"
     }
   ],
   "page": 0,
@@ -250,6 +254,7 @@ The schema is created by [Flyway migrations](src/main/resources/db/migration).
 | `idempotency_key` | `VARCHAR(64)`   | Unique together with `sender_id`                              |
 | `next_attempt_at` | `TIMESTAMPTZ`   | When to ask the vendor again, used only while `PENDING`       |
 | `attempts`        | `INT`           | How many times the vendor was asked again                     |
+| `finished_at`     | `TIMESTAMPTZ`   | When the vendor decision was applied, empty while `PENDING`   |
 
 Indexes: `(sender_id, created_at)` and `(receiver_id, created_at)` for the history, and `(next_attempt_at)` only
 for `PENDING` rows for the retry job.

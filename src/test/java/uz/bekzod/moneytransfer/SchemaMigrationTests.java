@@ -99,6 +99,22 @@ class SchemaMigrationTests {
                 .isEqualTo(2);
     }
 
+    @Test
+    void should_rejectUpdate_when_transferIsFinishedWithoutFinishTime() {
+        insertTransfer(senderId, receiverId, AMOUNT, PENDING, KEY);
+
+        assertViolates("ck_transfers_finished_at_only_when_finished",
+                () -> jdbcTemplate.update("UPDATE transfers SET status = 'COMPLETED'"));
+    }
+
+    @Test
+    void should_rejectUpdate_when_pendingTransferGetsFinishTime() {
+        insertTransfer(senderId, receiverId, AMOUNT, PENDING, KEY);
+
+        assertViolates("ck_transfers_finished_at_only_when_finished",
+                () -> jdbcTemplate.update("UPDATE transfers SET finished_at = now()"));
+    }
+
     private void assertViolates(String constraint, Runnable statement) {
         assertThatThrownBy(statement::run)
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -113,8 +129,8 @@ class SchemaMigrationTests {
     private void insertTransfer(long sender, long receiver, BigDecimal amount, String status, String key) {
         jdbcTemplate.update("""
                 INSERT INTO transfers (reference, sender_id, receiver_id, amount, status,
-                                       created_at, idempotency_key, next_attempt_at)
-                VALUES (?, ?, ?, ?, ?, now(), ?, now())
-                """, UUID.randomUUID(), sender, receiver, amount, status, key);
+                                       created_at, idempotency_key, next_attempt_at, finished_at)
+                VALUES (?, ?, ?, ?, ?, now(), ?, now(), CASE WHEN ? = 'PENDING' THEN NULL ELSE now() END)
+                """, UUID.randomUUID(), sender, receiver, amount, status, key, status);
     }
 }

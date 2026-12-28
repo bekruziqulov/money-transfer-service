@@ -145,8 +145,9 @@ class HistoryApiTests {
     private void insertTransfer(long sender, long receiver, int amount, String status, String createdAt) {
         jdbcTemplate.update("""
                 INSERT INTO transfers (reference, sender_id, receiver_id, amount, status,
-                                       created_at, idempotency_key, next_attempt_at)
-                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::timestamptz, gen_random_uuid(), now())
-                """, sender, receiver, amount, status, createdAt);
+                                       created_at, idempotency_key, next_attempt_at, finished_at)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?::timestamptz, gen_random_uuid(), now(),
+                        CASE WHEN ? = 'PENDING' THEN NULL ELSE now() END)
+                """, sender, receiver, amount, status, createdAt, status);
     }
 }

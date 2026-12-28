@@ -27,7 +27,7 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
     /** Locks one due transfer. Rows locked by another instance are skipped. */
     @Query(value = """
             SELECT reference, sender_id, receiver_id, amount, status, created_at,
-                   idempotency_key, next_attempt_at, attempts
+                   idempotency_key, next_attempt_at, attempts, finished_at
             FROM transfers
             WHERE status = 'PENDING' AND next_attempt_at <= :now
             ORDER BY next_attempt_at
@@ -38,6 +38,9 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
 
     /** Returns 0 if the transfer is already finished. */
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE Transfer t SET t.status = :status WHERE t.reference = :reference AND t.status = PENDING")
-    int finishPending(UUID reference, TransferStatus status);
+    @Query("""
+            UPDATE Transfer t SET t.status = :status, t.finishedAt = :finishedAt
+            WHERE t.reference = :reference AND t.status = PENDING
+            """)
+    int finishPending(UUID reference, TransferStatus status, Instant finishedAt);
 }
