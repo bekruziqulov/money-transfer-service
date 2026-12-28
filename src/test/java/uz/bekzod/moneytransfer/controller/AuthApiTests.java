@@ -78,6 +78,13 @@ class AuthApiTests {
     }
 
     @Test
+    void login_whenUsernameHasZeroCharacter_thenReturnsUnauthorized() throws Exception {
+        login("login\\u0000user", PASSWORD)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
     void login_whenPasswordIsOverBcryptLimit_thenReturnsUnauthorized() throws Exception {
         login("login_user", "x".repeat(100)).andExpect(status().isUnauthorized());
     }

@@ -40,12 +40,20 @@ public class AuthService {
     }
 
     public LoginResponse login(LoginRequest request) {
-        Optional<User> user = userRepository.findByUsername(request.username().toLowerCase(Locale.ROOT));
+        Optional<User> user = findUser(request.username());
         String hash = user.map(User::getPasswordHash).orElse(unknownUserHash);
         if (!passwordEncoder.matches(request.password(), hash) || user.isEmpty()) {
             throw new InvalidCredentialsException();
         }
         return new LoginResponse(issueToken(user.get().getId()), TOKEN_TYPE, jwtProperties.ttl().toSeconds());
+    }
+
+    private Optional<User> findUser(String username) {
+        // PostgreSQL fails on a zero character in a query, and no username has one
+        if (username.indexOf('\0') >= 0) {
+            return Optional.empty();
+        }
+        return userRepository.findByUsername(username.toLowerCase(Locale.ROOT));
     }
 
     private String issueToken(long userId) {
