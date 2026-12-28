@@ -13,11 +13,11 @@ Only Docker is needed:
 docker compose up --build
 ```
 
-This starts the application, PostgreSQL and a stub of the vendor. The API is at http://localhost:8080 and
-Swagger UI is at http://localhost:8080/swagger-ui.html.
+This starts the application, PostgreSQL and a stub of the vendor. The API is at http://localhost:8090 and
+Swagger UI is at http://localhost:8090/swagger-ui.html.
 
-If port 8080 is busy, choose another one: `APP_PORT=18080 docker compose up --build`
-(PowerShell: `$env:APP_PORT=18080; docker compose up --build`).
+If port 8090 is busy, choose another one: `APP_PORT=18090 docker compose up --build`
+(PowerShell: `$env:APP_PORT=18090; docker compose up --build`).
 
 `docker compose down` stops everything, `docker compose down -v` also deletes the data.
 
@@ -91,7 +91,7 @@ user's money. `POST /api/auth/login` is not in the assignment, it was added for 
 ### Create a user
 
 ```bash
-curl -X POST http://localhost:8080/api/users \
+curl -X POST http://localhost:8090/api/users \
   -H 'Content-Type: application/json' \
   -d '{"username": "olim", "password": "a-long-password"}'
 ```
@@ -105,7 +105,7 @@ curl -X POST http://localhost:8080/api/users \
 ### Log in
 
 ```bash
-curl -X POST http://localhost:8080/api/auth/login \
+curl -X POST http://localhost:8090/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username": "ali", "password": "password123"}'
 ```
@@ -123,7 +123,7 @@ TOKEN=eyJ...
 ### Get a user and the balance
 
 ```bash
-curl http://localhost:8080/api/users/1 -H "Authorization: Bearer $TOKEN"
+curl http://localhost:8090/api/users/1 -H "Authorization: Bearer $TOKEN"
 ```
 
 ```json
@@ -133,7 +133,7 @@ curl http://localhost:8080/api/users/1 -H "Authorization: Bearer $TOKEN"
 ### Send money
 
 ```bash
-curl -X POST http://localhost:8080/api/transfers \
+curl -X POST http://localhost:8090/api/transfers \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Idempotency-Key: 5f0c7a52-1d3b-4a55-9a43-0a4f6f0f7c11' \
   -H 'Content-Type: application/json' \
@@ -172,7 +172,7 @@ repeats a request, for example after a lost connection. A repeat never takes the
 ### Get a transfer
 
 ```bash
-curl http://localhost:8080/api/transfers/0dfb7e53-e48a-4225-8c02-13bb2aedc3e9 \
+curl http://localhost:8090/api/transfers/0dfb7e53-e48a-4225-8c02-13bb2aedc3e9 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -182,7 +182,7 @@ The response is the same as above. The sender sees the transfer in every status,
 ### Get the history
 
 ```bash
-curl "http://localhost:8080/api/users/1/history?from=2026-12-01&to=2026-12-31&page=0&size=20" \
+curl "http://localhost:8090/api/users/1/history?from=2026-12-01&to=2026-12-31&page=0&size=20" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
