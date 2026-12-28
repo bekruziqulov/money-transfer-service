@@ -217,6 +217,15 @@ class TransferApiTests {
     }
 
     @Test
+    void create_whenSenderIsNotInDatabase_thenReturnsUnauthorized() throws Exception {
+        transfer(999999, vali, "100", "key-1")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        assertVendorCalls(0);
+    }
+
+    @Test
     void create_whenTwoTransfersCompeteForSameMoney_thenOnlyOnePasses() throws Exception {
         List<Integer> statuses = runTogether(List.of(
                 () -> httpStatus(transfer(ali, vali, "300", "key-1")),

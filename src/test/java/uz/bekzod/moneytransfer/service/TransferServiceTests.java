@@ -24,6 +24,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.test.util.ReflectionTestUtils;
 import uz.bekzod.moneytransfer.client.VendorClient;
 import uz.bekzod.moneytransfer.client.VendorDecision;
@@ -37,6 +38,7 @@ import uz.bekzod.moneytransfer.exception.InvalidDateRangeException;
 import uz.bekzod.moneytransfer.exception.SelfTransferException;
 import uz.bekzod.moneytransfer.exception.TransferNotFoundException;
 import uz.bekzod.moneytransfer.repository.TransferRepository;
+import uz.bekzod.moneytransfer.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class TransferServiceTests {
@@ -56,6 +58,9 @@ class TransferServiceTests {
     @Mock
     private TransferRepository transferRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     private TransferService service;
 
     private final Transfer transfer = new Transfer(SENDER, RECEIVER, AMOUNT, KEY, Instant.EPOCH, Instant.EPOCH);
@@ -63,7 +68,8 @@ class TransferServiceTests {
 
     @BeforeEach
     void createService() {
-        service = new TransferService(ledger, vendorClient, transferRepository, ZoneId.of("Asia/Tashkent"));
+        service = new TransferService(
+                ledger, vendorClient, transferRepository, userRepository, ZoneId.of("Asia/Tashkent"));
     }
 
     @ParameterizedTest
@@ -116,8 +122,18 @@ class TransferServiceTests {
         DataIntegrityViolationException error = new DataIntegrityViolationException("another constraint");
         when(ledger.reserve(SENDER, KEY, request)).thenThrow(error);
         when(transferRepository.findBySenderIdAndIdempotencyKey(SENDER, KEY)).thenReturn(Optional.empty());
+        when(userRepository.existsById(SENDER)).thenReturn(true);
 
         assertThatThrownBy(() -> service.create(SENDER, KEY, request)).isSameAs(error);
+    }
+
+    @Test
+    void create_whenSenderIsNotInDatabase_thenRejectsToken() {
+        when(ledger.reserve(SENDER, KEY, request)).thenThrow(new DataIntegrityViolationException("no such sender"));
+        when(transferRepository.findBySenderIdAndIdempotencyKey(SENDER, KEY)).thenReturn(Optional.empty());
+        when(userRepository.existsById(SENDER)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(SENDER, KEY, request)).isInstanceOf(AuthenticationException.class);
     }
 
     @ParameterizedTest

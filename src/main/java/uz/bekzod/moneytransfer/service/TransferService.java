@@ -3,11 +3,13 @@ package uz.bekzod.moneytransfer.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Service;
 import uz.bekzod.moneytransfer.client.VendorClient;
 import uz.bekzod.moneytransfer.client.VendorDecision;
@@ -22,6 +24,7 @@ import uz.bekzod.moneytransfer.exception.InvalidDateRangeException;
 import uz.bekzod.moneytransfer.exception.SelfTransferException;
 import uz.bekzod.moneytransfer.exception.TransferNotFoundException;
 import uz.bekzod.moneytransfer.repository.TransferRepository;
+import uz.bekzod.moneytransfer.repository.UserRepository;
 
 @Service
 public class TransferService {
@@ -29,13 +32,15 @@ public class TransferService {
     private final TransferLedger ledger;
     private final VendorClient vendorClient;
     private final TransferRepository transferRepository;
+    private final UserRepository userRepository;
     private final ZoneId historyZone;
 
     public TransferService(TransferLedger ledger, VendorClient vendorClient, TransferRepository transferRepository,
-                           @Value("${history.time-zone}") ZoneId historyZone) {
+                           UserRepository userRepository, @Value("${history.time-zone}") ZoneId historyZone) {
         this.ledger = ledger;
         this.vendorClient = vendorClient;
         this.transferRepository = transferRepository;
+        this.userRepository = userRepository;
         this.historyZone = historyZone;
     }
 
@@ -48,9 +53,15 @@ public class TransferService {
         try {
             transfer = ledger.reserve(senderId, idempotencyKey, request);
         } catch (DataIntegrityViolationException e) {
-            Transfer existing = transferRepository.findBySenderIdAndIdempotencyKey(senderId, idempotencyKey)
-                    .orElseThrow(() -> e);
-            return repeated(existing, request);
+            Optional<Transfer> existing = transferRepository.findBySenderIdAndIdempotencyKey(senderId, idempotencyKey);
+            if (existing.isPresent()) {
+                return repeated(existing.get(), request);
+            }
+            // The token is still valid, but its user is no longer in the database
+            if (!userRepository.existsById(senderId)) {
+                throw new InvalidBearerTokenException("User %d does not exist".formatted(senderId));
+            }
+            throw e;
         }
         return new TransferResult(TransferResponse.from(confirm(transfer)), false);
     }
