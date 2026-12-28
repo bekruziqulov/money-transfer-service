@@ -26,7 +26,9 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
 
     /** Locks one due transfer. Rows locked by another instance are skipped. */
     @Query(value = """
-            SELECT * FROM transfers
+            SELECT reference, sender_id, receiver_id, amount, status, created_at,
+                   idempotency_key, next_attempt_at, attempts
+            FROM transfers
             WHERE status = 'PENDING' AND next_attempt_at <= :now
             ORDER BY next_attempt_at
             LIMIT 1
