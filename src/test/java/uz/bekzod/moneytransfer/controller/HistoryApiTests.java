@@ -134,13 +134,26 @@ class HistoryApiTests {
 
     @ParameterizedTest
     @CsvSource({
-            "from=2026-12-02&to=2026-12-01, INVALID_DATE_RANGE",
-            "from=2026-12-01,               BAD_REQUEST",
-            "from=01.12.2026&to=2026-12-02, BAD_REQUEST"})
+            "from=2026-12-02&to=2026-12-01,       INVALID_DATE_RANGE",
+            "from=2026-12-01&to=+10000-01-01,     INVALID_DATE_RANGE",
+            "from=2026-12-01&to=+999999999-12-31, INVALID_DATE_RANGE",
+            "from=0000-12-31&to=2026-12-01,       INVALID_DATE_RANGE",
+            "from=-999999999-01-01&to=2026-12-01, INVALID_DATE_RANGE",
+            "from=2026-12-01,                     BAD_REQUEST",
+            "from=01.12.2026&to=2026-12-02,       BAD_REQUEST"})
     void history_whenDatesAreInvalid_thenReturnsBadRequest(String query, String code) throws Exception {
         history(ali, query)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(code));
+    }
+
+    @Test
+    void history_whenIntervalIsTheWidestAllowed_thenReturnsTransfers() throws Exception {
+        insertTransfer(ali, vali, 1, "COMPLETED", NOON);
+
+        history(ali, "from=0001-01-01&to=9999-12-31")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1));
     }
 
     @Test

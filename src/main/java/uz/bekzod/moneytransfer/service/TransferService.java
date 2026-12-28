@@ -34,6 +34,9 @@ import uz.bekzod.moneytransfer.repository.UserRepository;
 public class TransferService {
 
     private static final Logger log = LoggerFactory.getLogger(TransferService.class);
+    // PostgreSQL fails on dates far outside these years
+    private static final int MIN_YEAR = 1;
+    private static final int MAX_YEAR = 9999;
 
     private final TransferLedger ledger;
     private final VendorClient vendorClient;
@@ -99,7 +102,7 @@ public class TransferService {
      * dated by creation, incoming ones by when the money arrived.
      */
     public PageResponse<HistoryItem> history(long userId, LocalDate from, LocalDate to, int page, int size) {
-        if (from.isAfter(to)) {
+        if (from.isAfter(to) || from.getYear() < MIN_YEAR || to.getYear() > MAX_YEAR) {
             throw new InvalidDateRangeException();
         }
         Instant start = from.atStartOfDay(historyZone).toInstant();
