@@ -32,3 +32,6 @@ target/
 
 # Local secrets
 .env
+
+# Local Docker Compose changes
+docker-compose.override.yml
