@@ -12,20 +12,24 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.CannotCreateTransactionException;
 import uz.bekzod.moneytransfer.client.VendorClient;
 import uz.bekzod.moneytransfer.client.VendorDecision;
 import uz.bekzod.moneytransfer.dto.CreateTransferRequest;
@@ -83,6 +87,25 @@ class TransferServiceTests {
 
         assertThat(result.repeated()).isFalse();
         assertThat(result.transfer().reference()).isEqualTo(transfer.getReference());
+    }
+
+    @ParameterizedTest
+    @MethodSource("databaseErrors")
+    void create_whenVendorDecisionIsNotSaved_thenReturnsPending(RuntimeException error) {
+        when(ledger.reserve(SENDER, KEY, request)).thenReturn(transfer);
+        when(vendorClient.confirm(transfer.getReference(), SENDER, RECEIVER, AMOUNT))
+                .thenReturn(VendorDecision.APPROVED);
+        when(ledger.settle(transfer.getReference(), VendorDecision.APPROVED)).thenThrow(error);
+
+        TransferResult result = service.create(SENDER, KEY, request);
+
+        assertThat(result.repeated()).isFalse();
+        assertThat(result.transfer().status()).isEqualTo(TransferStatus.PENDING);
+    }
+
+    private static Stream<RuntimeException> databaseErrors() {
+        return Stream.of(new DataAccessResourceFailureException("connection lost"),
+                new CannotCreateTransactionException("no connection"));
     }
 
     @Test

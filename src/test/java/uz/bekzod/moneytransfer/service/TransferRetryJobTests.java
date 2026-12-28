@@ -7,7 +7,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -26,11 +25,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import uz.bekzod.moneytransfer.IntegrationTest;
 import uz.bekzod.moneytransfer.client.VendorDecision;
 import uz.bekzod.moneytransfer.dto.CreateTransferRequest;
+import uz.bekzod.moneytransfer.entity.TransferStatus;
 
 @IntegrationTest
 class TransferRetryJobTests {
@@ -149,9 +148,9 @@ class TransferRetryJobTests {
 
         breakConnectionOnCredit();
         try {
-            assertThatThrownBy(() -> transferService.create(
-                    sender, "key", new CreateTransferRequest(receiver, new BigDecimal("100"))))
-                    .isInstanceOf(DataAccessException.class);
+            TransferResult result = transferService.create(
+                    sender, "key", new CreateTransferRequest(receiver, new BigDecimal("100")));
+            assertThat(result.transfer().status()).isEqualTo(TransferStatus.PENDING);
         } finally {
             restoreCredit();
         }

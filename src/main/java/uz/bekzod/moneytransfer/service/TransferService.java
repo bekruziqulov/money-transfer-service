@@ -5,12 +5,16 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import uz.bekzod.moneytransfer.client.VendorClient;
 import uz.bekzod.moneytransfer.client.VendorDecision;
 import uz.bekzod.moneytransfer.dto.CreateTransferRequest;
@@ -28,6 +32,8 @@ import uz.bekzod.moneytransfer.repository.UserRepository;
 
 @Service
 public class TransferService {
+
+    private static final Logger log = LoggerFactory.getLogger(TransferService.class);
 
     private final TransferLedger ledger;
     private final VendorClient vendorClient;
@@ -66,11 +72,17 @@ public class TransferService {
         return new TransferResult(TransferResponse.from(confirm(transfer)), false);
     }
 
-    /** Asks the vendor and applies the answer. The transfer stays PENDING if the answer is unclear. */
+    /** Asks the vendor and applies the answer. The transfer stays PENDING if the answer is unclear or not saved. */
     Transfer confirm(Transfer transfer) {
         VendorDecision decision = vendorClient.confirm(transfer.getReference(),
                 transfer.getSenderId(), transfer.getReceiverId(), transfer.getAmount());
-        return ledger.settle(transfer.getReference(), decision);
+        try {
+            return ledger.settle(transfer.getReference(), decision);
+        } catch (DataAccessException | TransactionException e) {
+            // The money is already reserved, so this is not an error for the client: the job will finish the transfer
+            log.error("Vendor decision {} for transfer {} is not saved", decision, transfer.getReference(), e);
+            return transfer;
+        }
     }
 
     public TransferResponse get(UUID reference, long userId) {

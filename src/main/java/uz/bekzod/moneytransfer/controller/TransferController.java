@@ -38,7 +38,7 @@ public class TransferController {
     @Operation(summary = "Перевести деньги другому пользователю",
             description = "Для каждого перевода нужен новый Idempotency-Key, при повторе запроса тот же самый.")
     @ApiResponse(responseCode = "201", description = "Завершён: COMPLETED или REJECTED", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "202", description = "Вендор ещё не ответил: PENDING", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "202", description = "Решения пока нет: PENDING", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "200", description = "Повтор ключа: первый перевод", useReturnTypeSchema = true)
     @PostMapping
     public ResponseEntity<TransferResponse> create(
