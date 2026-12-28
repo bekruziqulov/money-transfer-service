@@ -26,7 +26,7 @@ public class OpenApiConfig {
     @Bean
     OpenAPI openApi() {
         return new OpenAPI()
-                .info(new Info().title("Money transfer service").version("v1"))
+                .info(new Info().title("Сервис денежных переводов").version("v1"))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER))
                 .components(new Components()
                         .addSecuritySchemes(BEARER, new SecurityScheme()
@@ -40,7 +40,7 @@ public class OpenApiConfig {
         Content content = new Content().addMediaType("application/problem+json",
                 new MediaType().schema(new Schema<>().$ref(ERROR)));
         return (operation, method) -> {
-            operation.getResponses().setDefault(new ApiResponse().description("Error").content(content));
+            operation.getResponses().setDefault(new ApiResponse().description("Ошибка").content(content));
             return operation;
         };
     }
@@ -51,7 +51,7 @@ public class OpenApiConfig {
                 .addProperty("title", new StringSchema())
                 .addProperty("detail", new StringSchema())
                 .addProperty("code", new StringSchema().example("INSUFFICIENT_FUNDS"))
-                .addProperty("errors", new ArraySchema().description("Only for VALIDATION_FAILED")
+                .addProperty("errors", new ArraySchema().description("Только для VALIDATION_FAILED")
                         .items(new ObjectSchema()
                                 .addProperty("field", new StringSchema())
                                 .addProperty("message", new StringSchema())));

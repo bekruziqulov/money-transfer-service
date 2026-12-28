@@ -1,94 +1,80 @@
-# Money transfer service
+# Сервис денежных переводов
 
-REST API for money transfers between users. Every transfer is confirmed by an external vendor and goes
-through only if the vendor approves it.
+REST API для переводов денег между пользователями. Каждый перевод подтверждает внешний вендор: деньги доходят
+до получателя, только если вендор одобрил перевод.
 
 Java 21, Spring Boot 4, PostgreSQL 18, Flyway, Spring Security (JWT), Testcontainers, WireMock.
 
-## Run
+## Запуск
 
-Only Docker is needed:
+Нужен только Docker:
 
 ```bash
 docker compose up --build
 ```
 
-This starts the application, PostgreSQL and a stub of the vendor. The API is at http://localhost:8090 and
-Swagger UI is at http://localhost:8090/swagger-ui.html.
+Поднимаются приложение, PostgreSQL и заглушка вендора. API: http://localhost:8090,
+Swagger UI: http://localhost:8090/swagger-ui.html.
 
-If port 8090 is busy, choose another one: `APP_PORT=18090 docker compose up --build`
-(PowerShell: `$env:APP_PORT=18090; docker compose up --build`).
+Если порт 8090 занят: `APP_PORT=18080 docker compose up --build`
+(PowerShell: `$env:APP_PORT=18080; docker compose up --build`).
 
-`docker compose down` stops everything, `docker compose down -v` also deletes the data.
+Секреты в `docker-compose.yml` подходят только для локального запуска. Их заменяют переменные `DB_PASSWORD` и
+`JWT_SECRET` (в окружении или в файле `.env`). Адрес вендора задаётся в `VENDOR_BASE_URL`.
 
-### Test data
+### Тестовые данные
 
-There is no endpoint to add money, so the starting balances come from the test data. Docker Compose loads it,
-a plain start of the application does not.
+Пополнения баланса в API нет, начальные балансы приходят из тестовых данных. Docker Compose загружает их сам.
 
-| Id | Username | Password      | Balance      |
-|----|----------|---------------|--------------|
-| 1  | `ali`    | `password123` | 1 000 000.00 |
-| 2  | `vali`   | `password123` | 500 000.00   |
-| 3  | `gani`   | `password123` | 50 000.00    |
+| Id | Логин  | Пароль        | Баланс       |
+|----|--------|---------------|--------------|
+| 1  | `ali`  | `password123` | 1 000 000.00 |
+| 2  | `vali` | `password123` | 500 000.00   |
+| 3  | `gani` | `password123` | 50 000.00    |
 
-### Vendor stub
+### Заглушка вендора
 
-The answer of the stub depends on the amount, so every case can be tried by hand:
+Ответ заглушки зависит от суммы, поэтому каждый случай можно проверить руками:
 
-| Amount    | Vendor answer                                   | Transfer                                        |
-|-----------|-------------------------------------------------|-------------------------------------------------|
-| `402`     | `DECLINED`                                      | `REJECTED`, the money is returned               |
-| `400`     | HTTP 400                                        | `REJECTED`, the money is returned               |
-| `503`     | HTTP 503, then `APPROVED`                       | `PENDING`, about 40 seconds later `COMPLETED`   |
-| `504`     | Answer after 15 seconds, then `APPROVED`        | `PENDING`, about 40 seconds later `COMPLETED`   |
-| any other | `APPROVED`                                      | `COMPLETED`                                     |
+| Сумма   | Ответ вендора                        | Перевод                                    |
+|---------|--------------------------------------|--------------------------------------------|
+| `402`   | `DECLINED`                           | `REJECTED`, деньги возвращены              |
+| `400`   | HTTP 400                             | `REJECTED`, деньги возвращены              |
+| `503`   | HTTP 503, затем `APPROVED`           | `PENDING`, примерно через 40 с `COMPLETED` |
+| `504`   | ответ через 15 с, затем `APPROVED`   | `PENDING`, примерно через 40 с `COMPLETED` |
+| другая  | `APPROVED`                           | `COMPLETED`                                |
 
-For `503` and `504` the stub alternates between the two answers. It does not track references, so send these
-amounts one at a time.
+Для сумм `503` и `504` заглушка чередует два ответа и не различает `reference`, поэтому отправляйте такие
+переводы по одному.
 
-### Configuration
+## Тесты
 
-| Variable                  | Default                                          | Meaning                                                  |
-|---------------------------|--------------------------------------------------|----------------------------------------------------------|
-| `DB_URL`                  | `jdbc:postgresql://localhost:5432/money_transfer` | Database address                                        |
-| `DB_USERNAME`             | `money_transfer`                                 | Database user                                            |
-| `DB_PASSWORD`             | none, required                                   | Database password                                        |
-| `JWT_SECRET`              | none, required                                   | Key that signs access tokens, at least 32 bytes          |
-| `VENDOR_BASE_URL`         | `http://localhost:8081`                          | Vendor address                                           |
-| `SPRING_FLYWAY_LOCATIONS` | `classpath:db/migration`                         | Add `,classpath:db/testdata` to load the test data       |
-
-Timeouts are in [application.yml](src/main/resources/application.yml). The secrets in `docker-compose.yml` are
-for local use only. Set `DB_PASSWORD` and `JWT_SECRET` in the environment or in a `.env` file to replace them.
-
-## Tests
-
-JDK 21 and a running Docker are needed:
+Нужны JDK 21 и запущенный Docker:
 
 ```bash
 ./mvnw verify
 ```
 
-- Unit tests cover the business logic.
-- Integration tests call the API with a real PostgreSQL (Testcontainers) and the vendor as an HTTP stub
-  (WireMock). They also check parallel requests: two transfers that compete for the same money, the same request
-  sent several times at once, and two users who pay each other.
+- Unit-тесты проверяют бизнес-логику.
+- Интеграционные тесты вызывают API на реальной PostgreSQL (Testcontainers), вендор подменён HTTP-заглушкой
+  (WireMock). Проверяются и параллельные запросы: два перевода на одни и те же деньги, один и тот же запрос
+  несколько раз одновременно, встречные переводы двух пользователей.
 
 ## API
 
-| Method and path                 | Token | Description                                        |
-|---------------------------------|-------|----------------------------------------------------|
-| `POST /api/users`               | no    | Create a user                                      |
-| `POST /api/auth/login`          | no    | Get an access token                                |
-| `GET /api/users/{id}`           | yes   | User and balance                                   |
-| `POST /api/transfers`           | yes   | Send money                                         |
-| `GET /api/transfers/{reference}`| yes   | Transfer and its status                            |
-| `GET /api/users/{id}/history`   | yes   | Transfers for a period of dates, in pages          |
+| Метод и путь                     | Токен | Назначение                              |
+|----------------------------------|-------|-----------------------------------------|
+| `POST /api/users`                | нет   | Создать пользователя                    |
+| `POST /api/auth/login`           | нет   | Получить токен                          |
+| `GET /api/users/{id}`            | да    | Пользователь и его баланс               |
+| `POST /api/transfers`            | да    | Перевести деньги                        |
+| `GET /api/transfers/{reference}` | да    | Перевод и его статус                    |
+| `GET /api/users/{id}/history`    | да    | Переводы за интервал дат, с пагинацией  |
 
-Users can read only their own data. The sender is always the owner of the token, so nobody can send another
-user's money. `POST /api/auth/login` is not in the assignment, it was added for JWT.
+Пользователь видит только свои данные. Отправитель всегда берётся из токена, поэтому перевести чужие деньги
+нельзя. `POST /api/auth/login` в задании нет, он добавлен для JWT.
 
-### Create a user
+**Создать пользователя** (баланс нового пользователя равен нулю):
 
 ```bash
 curl -X POST http://localhost:8090/api/users \
@@ -96,13 +82,11 @@ curl -X POST http://localhost:8090/api/users \
   -d '{"username": "olim", "password": "a-long-password"}'
 ```
 
-`201 Created`
-
 ```json
 {"id": 4, "username": "olim", "balance": 0.00}
 ```
 
-### Log in
+**Войти:**
 
 ```bash
 curl -X POST http://localhost:8090/api/auth/login \
@@ -114,23 +98,15 @@ curl -X POST http://localhost:8090/api/auth/login \
 {"accessToken": "eyJ...", "tokenType": "Bearer", "expiresInSeconds": 3600}
 ```
 
-The next examples use this token:
+В примерах ниже этот токен лежит в переменной: `TOKEN=eyJ...`
 
-```bash
-TOKEN=eyJ...
-```
-
-### Get a user and the balance
+**Получить пользователя и баланс** (ответ в том же формате, что при создании):
 
 ```bash
 curl http://localhost:8090/api/users/1 -H "Authorization: Bearer $TOKEN"
 ```
 
-```json
-{"id": 1, "username": "ali", "balance": 1000000.00}
-```
-
-### Send money
+**Перевести деньги:**
 
 ```bash
 curl -X POST http://localhost:8090/api/transfers \
@@ -140,177 +116,116 @@ curl -X POST http://localhost:8090/api/transfers \
   -d '{"receiverId": 2, "amount": 150000.00}'
 ```
 
-`201 Created`
-
 ```json
-{
-  "reference": "0dfb7e53-e48a-4225-8c02-13bb2aedc3e9",
-  "senderId": 1,
-  "receiverId": 2,
-  "amount": 150000.00,
-  "status": "COMPLETED",
-  "createdAt": "2026-12-26T11:13:59.021014Z",
-  "finishedAt": "2026-12-26T11:13:59.184305Z"
-}
+{"reference": "0dfb7e53-e48a-4225-8c02-13bb2aedc3e9", "senderId": 1, "receiverId": 2, "amount": 150000.00,
+ "status": "COMPLETED", "createdAt": "2026-12-26T11:13:59.021014Z", "finishedAt": "2026-12-26T11:13:59.184305Z"}
 ```
 
-`finishedAt` is the time when the vendor decision was applied, `null` while the transfer is `PENDING`.
+Заголовок `Idempotency-Key` обязателен. Клиент создаёт новый ключ для каждого перевода и отправляет тот же ключ
+при повторе запроса, например после обрыва связи. Повтор не списывает деньги второй раз.
 
-`Idempotency-Key` is required. The client creates a new key for each transfer and sends the same key when it
-repeats a request, for example after a lost connection. A repeat never takes the money twice.
+| Статус | Значение                                                                    |
+|--------|-----------------------------------------------------------------------------|
+| `201`  | Вендор ответил, перевод `COMPLETED` или `REJECTED`                          |
+| `202`  | Ясного ответа вендора пока нет, перевод `PENDING` и будет завершён позже    |
+| `200`  | Ключ уже использован для этого перевода, в ответе первый перевод            |
+| `400`  | Некорректный запрос или перевод самому себе                                 |
+| `404`  | Получатель не найден                                                        |
+| `409`  | Ключ уже использован для другого получателя или другой суммы                |
+| `422`  | Недостаточно средств                                                        |
 
-| Status | Meaning                                                                              |
-|--------|--------------------------------------------------------------------------------------|
-| `201`  | The vendor has decided, the transfer is `COMPLETED` or `REJECTED`                    |
-| `202`  | No clear answer from the vendor yet, the transfer is `PENDING` and will be finished later |
-| `200`  | The key was already used for this transfer, the response is the first transfer       |
-| `400`  | Invalid request, or a transfer to yourself                                           |
-| `404`  | The receiver does not exist                                                          |
-| `409`  | The key was already used for another receiver or amount                              |
-| `422`  | Not enough money                                                                     |
-
-### Get a transfer
+**Получить перевод:**
 
 ```bash
 curl http://localhost:8090/api/transfers/0dfb7e53-e48a-4225-8c02-13bb2aedc3e9 \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-The response is the same as above. The sender sees the transfer in every status, the receiver only when it is
-`COMPLETED`.
+Ответ такой же, как выше. Отправитель видит перевод в любом статусе, получатель только `COMPLETED`.
 
-### Get the history
+**Получить историю:**
 
 ```bash
 curl "http://localhost:8090/api/users/1/history?from=2026-12-01&to=2026-12-31&page=0&size=20" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-One transfer is shown here:
-
 ```json
-{
-  "items": [
-    {
-      "reference": "0b0f6a52-6c0e-4c0e-9d7e-3f1f5a1c0004",
-      "direction": "INCOMING",
-      "counterpartyId": 3,
-      "amount": 10000.00,
-      "status": "COMPLETED",
-      "createdAt": "2026-12-15T18:45:00Z",
-      "finishedAt": "2026-12-15T18:45:01Z"
-    }
-  ],
-  "page": 0,
-  "size": 20,
-  "totalItems": 1,
-  "totalPages": 1
-}
+{"items": [{"reference": "0b0f6a52-6c0e-4c0e-9d7e-3f1f5a1c0004", "direction": "INCOMING", "counterpartyId": 3,
+            "amount": 10000.00, "status": "COMPLETED",
+            "createdAt": "2026-12-15T18:45:00Z", "finishedAt": "2026-12-15T18:45:01Z"}],
+ "page": 0, "size": 20, "totalItems": 4, "totalPages": 1}
 ```
 
-`from` and `to` are required and both days are included. Days start at midnight in Tashkent (`history.time-zone`),
-`createdAt` is in UTC. `page` starts at 0, `size` is 20 by default and at most 100. The newest transfers come first.
+В примере оставлен один перевод из четырёх тестовых. `from` и `to` обязательны, оба дня входят в интервал. День начинается
+в полночь по Ташкенту, время в ответе в UTC. `page` считается с 0, `size` по умолчанию 20, максимум 100.
+Сначала идут новые переводы.
 
-### Errors
-
-All errors have the same format ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a `code` for programs.
-`errors` is present only when the validation fails:
+**Ошибки** возвращаются в одном формате ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) с полем `code`
+для программ. Поле `errors` есть только при ошибке валидации. Без токена или с неверным токеном ответ `401`,
+при запросе чужих данных `403`.
 
 ```json
-{
-  "status": 400,
-  "title": "Bad Request",
-  "detail": "Request validation failed",
-  "code": "VALIDATION_FAILED",
-  "errors": [{"field": "amount", "message": "must be greater than 0"}]
-}
+{"status": 400, "title": "Bad Request", "detail": "Request validation failed", "code": "VALIDATION_FAILED",
+ "errors": [{"field": "amount", "message": "must be greater than 0"}]}
 ```
 
-A missing or invalid token gives `401`, another user's data gives `403`.
+## База данных
 
-## Database
-
-The schema is created by [Flyway migrations](src/main/resources/db/migration).
+Схему создают [миграции Flyway](src/main/resources/db/migration).
 
 **`users`**
 
-| Column          | Type            | Notes                                  |
-|-----------------|-----------------|----------------------------------------|
-| `id`            | `BIGINT`        | Primary key, identity                  |
-| `username`      | `VARCHAR(50)`   | Unique                                 |
-| `password_hash` | `VARCHAR(100)`  | BCrypt                                 |
-| `balance`       | `NUMERIC(19,2)` | `CHECK (balance >= 0)`                 |
+| Столбец         | Тип             | Примечание               |
+|-----------------|-----------------|--------------------------|
+| `id`            | `BIGINT`        | Первичный ключ, identity |
+| `username`      | `VARCHAR(50)`   | Уникальный               |
+| `password_hash` | `VARCHAR(100)`  | BCrypt                   |
+| `balance`       | `NUMERIC(19,2)` | `CHECK (balance >= 0)`   |
 
 **`transfers`**
 
-| Column            | Type            | Notes                                                         |
-|-------------------|-----------------|---------------------------------------------------------------|
-| `reference`       | `UUID`          | Primary key, the same `reference` is sent to the vendor       |
-| `sender_id`       | `BIGINT`        | References `users`                                            |
-| `receiver_id`     | `BIGINT`        | References `users`, must differ from `sender_id`              |
-| `amount`          | `NUMERIC(19,2)` | `CHECK (amount > 0)`                                          |
-| `status`          | `VARCHAR(20)`   | `PENDING`, `COMPLETED` or `REJECTED`                          |
-| `created_at`      | `TIMESTAMPTZ`   |                                                               |
-| `idempotency_key` | `VARCHAR(64)`   | Unique together with `sender_id`                              |
-| `next_attempt_at` | `TIMESTAMPTZ`   | When to ask the vendor again, used only while `PENDING`       |
-| `attempts`        | `INT`           | How many times the vendor was asked again                     |
-| `finished_at`     | `TIMESTAMPTZ`   | When the vendor decision was applied, empty while `PENDING`   |
+| Столбец           | Тип             | Примечание                                                 |
+|-------------------|-----------------|------------------------------------------------------------|
+| `reference`       | `UUID`          | Первичный ключ, этот же `reference` уходит вендору         |
+| `sender_id`       | `BIGINT`        | Ссылка на `users`                                          |
+| `receiver_id`     | `BIGINT`        | Ссылка на `users`, не равен `sender_id`                    |
+| `amount`          | `NUMERIC(19,2)` | `CHECK (amount > 0)`                                       |
+| `status`          | `VARCHAR(20)`   | `PENDING`, `COMPLETED` или `REJECTED`                      |
+| `created_at`      | `TIMESTAMPTZ`   |                                                            |
+| `idempotency_key` | `VARCHAR(64)`   | Уникален вместе с `sender_id`                              |
+| `next_attempt_at` | `TIMESTAMPTZ`   | Когда снова спросить вендора, нужен только для `PENDING`   |
+| `attempts`        | `INT`           | Сколько раз вендора спрашивали повторно                    |
+| `finished_at`     | `TIMESTAMPTZ`   | Когда применено решение вендора, пусто для `PENDING`       |
 
-Indexes: `(sender_id, created_at)` and `(receiver_id, created_at)` for the history, and `(next_attempt_at)` only
-for `PENDING` rows for the retry job.
+Индексы: `(sender_id, created_at)` и `(receiver_id, created_at)` для истории, `(next_attempt_at)` только по
+строкам `PENDING` для фоновой задачи.
 
-## How a transfer works
+## Как проводится перевод
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant S as Service
-    participant D as PostgreSQL
-    participant V as Vendor
-    C->>S: POST /api/transfers
-    rect rgba(128, 128, 128, 0.15)
-        S->>D: Transaction 1: save the transfer as PENDING, take the money from the sender
-    end
-    S->>V: POST /api/v1/payments (no open transaction)
-    alt APPROVED
-        V-->>S: APPROVED
-        S->>D: Transaction 2: COMPLETED, give the money to the receiver
-        S-->>C: 201 COMPLETED
-    else DECLINED or HTTP 400
-        V-->>S: DECLINED
-        S->>D: Transaction 2: REJECTED, return the money to the sender
-        S-->>C: 201 REJECTED
-    else timeout, HTTP 500 or 503
-        S-->>C: 202 PENDING
-        Note over S,V: The retry job asks again with the same reference
-    end
-```
+1. **Сначала деньги резервируются.** Первая транзакция сохраняет перевод в статусе `PENDING` и списывает сумму
+   одним запросом: `UPDATE users SET balance = balance - :amount WHERE id = :id AND balance >= :amount`.
+   Если денег не хватает, ничего не сохраняется и вендор не вызывается. Два параллельных перевода не могут
+   потратить одни и те же деньги.
+2. **Вендор вызывается вне транзакции.** Он может отвечать до 10 секунд, и открытая транзакция всё это время
+   держала бы соединение с базой и блокировку строки.
+3. **Вторая транзакция применяет решение.** `APPROVED`: деньги зачисляются получателю, статус `COMPLETED`.
+   `DECLINED` или HTTP 400 (запрос неверный и позже принят не будет): деньги возвращаются отправителю,
+   статус `REJECTED`. Статус меняется, только если перевод ещё `PENDING`, поэтому деньги двигаются один раз,
+   даже когда запрос и фоновая задача завершают один перевод одновременно.
 
-1. **The money is reserved first.** The first transaction saves the transfer and reduces the sender's balance with
-   one statement: `UPDATE users SET balance = balance - :amount WHERE id = :id AND balance >= :amount`. If there is
-   not enough money, nothing is saved and the vendor is not called. Two parallel transfers cannot spend the same money.
-2. **The vendor is called outside of a transaction.** It may answer in up to 10 seconds, and an open transaction
-   would hold a database connection and a row lock all this time.
-3. **The second transaction applies the decision.** It changes the status only if the transfer is still `PENDING`,
-   so the money moves once even when a request and the retry job finish the same transfer together.
+### Если вендор не ответил
 
-### When the vendor does not answer
+После таймаута, HTTP 500 или 503 неизвестно, одобрил ли вендор платёж, поэтому возвращать деньги нельзя.
+Перевод остаётся `PENDING`, деньги остаются зарезервированными, клиент получает `202`.
 
-After a timeout the vendor may have approved the payment, so returning the money would be a mistake. The transfer
-stays `PENDING` and the money stays reserved until the vendor gives a clear answer.
+Фоновая задача раз в 10 секунд снова спрашивает вендора о таких переводах. На повторный `reference` вендор
+возвращает результат первого запроса, поэтому повтор безопасен. Первая попытка идёт через 30 секунд, дальше
+пауза удваивается до 1 часа. Эта же задача завершает переводы, прерванные падением приложения. Несколько
+экземпляров приложения не мешают друг другу: `FOR UPDATE SKIP LOCKED` отдаёт каждый перевод только одному.
 
-A job runs every 10 seconds and asks the vendor again about such transfers. The vendor returns the first result for
-a repeated `reference`, so asking again is safe. The first retry comes after 30 seconds, then the delay doubles up to
-1 hour. A transfer that is still `PENDING` after 10 retries is written to the log as a warning.
+## Что можно добавить
 
-The job also finishes transfers that were interrupted by a crash of the application. Several instances of the
-application can work together: `FOR UPDATE SKIP LOCKED` gives each transfer to only one of them.
-
-HTTP 400 means that the request itself is wrong and will not be accepted later. The transfer becomes `REJECTED`, the
-money is returned, and the case is written to the log as an error.
-
-## Possible next steps
-
-- Publish status changes to Kafka through an outbox table, for example to notify users.
-- Add refresh tokens, now a user logs in again after 1 hour.
-- Move the balance to a separate `accounts` table if a user needs several accounts.
+- Публикацию смены статуса в Kafka через таблицу outbox, например для уведомлений.
+- Refresh-токены: сейчас через час нужно входить заново.
+- Отдельную таблицу `accounts`, если у пользователя будет несколько счетов.

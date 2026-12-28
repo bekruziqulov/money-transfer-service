@@ -3,6 +3,7 @@ package uz.bekzod.moneytransfer.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -26,6 +27,7 @@ import uz.bekzod.moneytransfer.dto.UserResponse;
 import uz.bekzod.moneytransfer.service.TransferService;
 import uz.bekzod.moneytransfer.service.UserService;
 
+@Tag(name = "Пользователи")
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
@@ -41,8 +43,8 @@ public class UserController {
         this.transferService = transferService;
     }
 
-    @Operation(summary = "Create a user with a zero balance")
-    @ApiResponse(responseCode = "201", description = "User is created", useReturnTypeSchema = true)
+    @Operation(summary = "Создать пользователя с нулевым балансом")
+    @ApiResponse(responseCode = "201", description = "Пользователь создан", useReturnTypeSchema = true)
     @SecurityRequirements
     @PostMapping
     public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest request) {
@@ -50,14 +52,14 @@ public class UserController {
         return ResponseEntity.created(URI.create("/api/users/" + user.id())).body(user);
     }
 
-    @Operation(summary = "Get your own data and balance")
+    @Operation(summary = "Получить свои данные и баланс")
     @GetMapping("/{id}")
     public UserResponse get(@PathVariable long id, @CurrentUserId Long currentUserId) {
         return getSelf(id, currentUserId);
     }
 
-    @Operation(summary = "Get your own transfers, newest first",
-            description = "Both dates are included. Incoming transfers are shown only when COMPLETED.")
+    @Operation(summary = "Получить историю своих переводов, сначала новые",
+            description = "Обе даты входят в интервал. Входящие переводы видны только в статусе COMPLETED.")
     @GetMapping("/{id}/history")
     public PageResponse<HistoryItem> history(
             @PathVariable long id,

@@ -2,6 +2,7 @@ package uz.bekzod.moneytransfer.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,6 +24,7 @@ import uz.bekzod.moneytransfer.entity.TransferStatus;
 import uz.bekzod.moneytransfer.service.TransferResult;
 import uz.bekzod.moneytransfer.service.TransferService;
 
+@Tag(name = "Переводы")
 @RestController
 @RequestMapping("/api/transfers")
 public class TransferController {
@@ -33,11 +35,11 @@ public class TransferController {
         this.transferService = transferService;
     }
 
-    @Operation(summary = "Send money to another user",
-            description = "Use a new Idempotency-Key for each transfer and the same key to repeat a request.")
-    @ApiResponse(responseCode = "201", description = "Finished: COMPLETED or REJECTED", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "202", description = "No vendor answer yet: PENDING", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "200", description = "Repeated key: the first transfer", useReturnTypeSchema = true)
+    @Operation(summary = "Перевести деньги другому пользователю",
+            description = "Для каждого перевода нужен новый Idempotency-Key, при повторе запроса тот же самый.")
+    @ApiResponse(responseCode = "201", description = "Завершён: COMPLETED или REJECTED", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "202", description = "Вендор ещё не ответил: PENDING", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "Повтор ключа: первый перевод", useReturnTypeSchema = true)
     @PostMapping
     public ResponseEntity<TransferResponse> create(
             @CurrentUserId Long senderId,
@@ -52,8 +54,8 @@ public class TransferController {
                 .body(transfer);
     }
 
-    @Operation(summary = "Get a transfer you take part in",
-            description = "The receiver sees the transfer only when it is COMPLETED.")
+    @Operation(summary = "Получить перевод, в котором вы участвуете",
+            description = "Получатель видит перевод только в статусе COMPLETED.")
     @GetMapping("/{reference}")
     public TransferResponse get(@PathVariable UUID reference, @CurrentUserId Long userId) {
         return transferService.get(reference, userId);
