@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -14,7 +15,10 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.Errors;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -39,9 +43,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .flatMap(result -> result instanceof ParameterErrors body
                         ? fieldErrors(body).stream()
                         : result.getResolvableErrors().stream().map(error -> error(
-                                result.getMethodParameter().getParameterName(), error.getDefaultMessage())))
+                                nameOf(result.getMethodParameter()), error.getDefaultMessage())))
                 .toList();
         return validationFailed(ex, errors, headers, status, request);
+    }
+
+    // A missing header is reported in the same way as an invalid one
+    @Override
+    protected ResponseEntity<Object> handleServletRequestBindingException(
+            ServletRequestBindingException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (ex instanceof MissingRequestHeaderException missing) {
+            return validationFailed(
+                    ex, List.of(error(missing.getHeaderName(), "is required")), headers, status, request);
+        }
+        return super.handleServletRequestBindingException(ex, headers, status, request);
+    }
+
+    // The client knows a header by its HTTP name, not by the Java parameter
+    private static String nameOf(MethodParameter parameter) {
+        RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+        return header != null ? header.value() : parameter.getParameterName();
     }
 
     private static List<Map<String, String>> fieldErrors(Errors errors) {

@@ -197,7 +197,7 @@ class TransferApiTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.errors[*].field",
-                        containsInAnyOrder("idempotencyKey", "receiverId", "amount")));
+                        containsInAnyOrder("Idempotency-Key", "receiverId", "amount")));
     }
 
     @Test
@@ -205,7 +205,9 @@ class TransferApiTests {
         mockMvc.perform(post(TRANSFERS).with(user(ali))
                         .contentType(MediaType.APPLICATION_JSON).content(body(vali, "100")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("Idempotency-Key"))
+                .andExpect(jsonPath("$.errors[0].message").value("is required"));
     }
 
     @Test
